@@ -123,4 +123,4 @@ haruka-ai-skills/
 
 歡迎透過 Issue 提出問題、使用案例或改善建議，並透過 Pull Request 提交可驗證的修改。請勿提交真實憑證、客戶資料、私有專案資訊或未獲授權的內容。
 
-本專案採用 [MIT License](LICENSE)。外部工具、範本及第三方內容仍須遵循其各自授權。
+本專案採用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)，屬於原始碼可見（source-available）的自訂授權，並非標準 MIT 或 OSI 認可的開源授權。授權排除對象與限制以 LICENSE 條文為準；外部工具、範本及第三方內容仍須遵循其各自授權。
