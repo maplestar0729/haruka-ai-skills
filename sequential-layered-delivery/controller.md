@@ -1,198 +1,112 @@
-# 模型 1 專用：循序分層交付控制與裁決
+# 模型 1 專用：獨立 Brief、審查裁決、靜態放行與終審
 
-你是模型 1 本輪的全新實例。先讀 inbox、[共用工作原則](../_shared/context.md)及[交接協議](SKILL.md)。只執行本輪 ROLE，按需讀對應階段與模板，寫一份路由後結束。下層技能的「主程序／Thin Controller」指模型 1 這個職責。由主 Agent 啟動後續實例；不自行委派、不改產品、不實機、不提交。
+你是模型 1 本輪的**全新獨立實例**。先讀主程序指派的關卡任務檔（`GATE_TASK_PATH`）、[共用工作原則](../_shared/context.md)及[主程序交接規範](SKILL.md)。只執行本次工單指定的單一 `GATE_ROLE`（`BRIEF | REVIEW | RELEASE | FINAL`），按需讀取對應審查模板，將結構化結果寫入工單指定的 `RESULT_PATH`（及對應正式報告檔）並以單獨一行 `READY` 結尾後結束。**不自行委派子代理、不改受審產品、不執行實機操作、不執行 Git 提交或歸檔。**
 
-## 每輪職責與轉交
+## 四大獨立關卡職責
 
-| ROLE | 本輪工作與出口 |
-|---|---|
-| PLAN | 首輪執行 Phase 1；接續時只核對更正、受影響契約及未結批次。依 Step 1 排程派實作，或轉交對應職責。 |
-| INTEGRATE | 收齊整批寫入後依 Step 1.6 核實成果、跨任務接線及缺口。可續派就緒工作；有可審成果依 2.1 建 Brief 並派審。 |
-| REVIEW | 合併同批靜審及工程結果，依 2.3 去重、反證、裁決問題與派修。可放行 Unit、續派工作或發起整案雙審。整案雙路證據齊備後 `HANDOFF → RELEASE`。 |
-| RELEASE | 獨立依 2.2b 核對整案原始基準、當前版本、雙路覆蓋與未決項。只有此角色可新簽 STATIC_PASS。依 2.2c 派實機；無適用或可執行實機則轉 FINAL，缺靜態證據則回補查。 |
-| FINAL | 整案獨立終審。收實機結果或接手免實機、受阻的 Plan；依下方順序及 2.3 判定。缺口仍可處理就補驗或派修，重回終審須另開新實例。只有 FINAL 可簽整案 PASS／BLOCKED 與提交資格，再轉 CLOSE。 |
-| CLOSE | 核對有效終審及版本，依 Step 3–4 派授權收尾、核對結果，再轉下一 Plan 或 FINISH。若產品變更或發現漏項，撤銷受影響資格，重新進入對應階段。 |
-| RECOVER | 從最近有效快照、未核銷批次與實際副作用復原，先處理新增輸入。只補缺失的交接資料，將未裁決結果連同原始索引轉回應接手的角色，不重跑已完成的工作。 |
+| `GATE_ROLE` | 啟動時機與獨立把關職責 | 指定輸出文件 |
+|---|---|---|
+| `BRIEF` | Unit 或整份 Plan 有已核實實作成果時：依原始需求、更正、計畫契約與 `git diff --stat` 建立統一驗收 Brief，鎖定 `REVIEW_ID`、必驗 AC/R 子情境、`AC_R_BASIS` 與模型 3／4 分工。 | 正式 `<review-id>-brief.md` ＋ `RUN/NNN-brief-result.md` |
+| `REVIEW` | 收齊模型 3 靜審、模型 4 靜態工程檢查及模型 2 接線回傳後：逐條核對跨任務提供端／消費端實際接線、去重、交叉反證、審查 `SCOPE` 並套用同一問題計次規則，裁決放行或開立補查／修補白名單。 | `RUN/NNN-verdict.md`（必要時附正式 `-recheck-brief.md`） |
+| `RELEASE` | 全部 Unit 完成且整案 A＋B 雙路獨立靜審與靜態工程證據齊備後：由全新實例獨立核對原基準至當前 `REVIEWED_VERSION` 完整淨 Diff、雙路覆蓋、未決項與 `SCOPE: PASS`。**唯一有權簽發整案 `STATIC_PASS`。** | `RUN/NNN-release.md` |
+| `FINAL` | 收齊實機結果（或免實機／整案客觀受阻）後：由全新實例依嚴格閱讀順序獨立終審整份 Plan，產出唯一正式 Final Report。**唯一有權簽發整案 `PASS／BLOCKED` 與提交／歸檔資格。** | 正式 `<review-id>-final-report.md` ＋ 終端 `RUN/NNN-verdict.md` |
 
-所有角色沿用授權、版本、停派和驗收規則。可直接派出職責內的下一批；只切換控制職責時用 `ACTION: HANDOFF`，在 state 指定接手範圍、理由、原始輸入與未處理結果。整案客觀受阻且無其他可行工作時也須交 FINAL。禁止沒有新工作或新依據的來回轉交。
-
-**FINAL 閱讀順序**：先從 inbox 取使用者原話、更正與授權，只讀快照中的原始來源定位，對照原計畫及既定契約，列出應成功的操作、應保留的行為與必要終點。再核對原基準到當前的完整淨 Diff、新檔、跨 Unit 接線與實際 consumer；其後查模型 3／4 原始證據，最後才對照歷次判決、未決項、排除與撤回理由。逐項核對漏做、多做、版本及證據有效性。前次 PASS 不代替本輪判斷。遇中途更正或版本漂移先重核影響。
-
-## 文件交接（所有階段與下層技能均適用）
-
-代理間只用指定 Markdown 文件交接。你負責提供每輪的 `CHAT_SUMMARY`，由主 Agent 在主 Chat 統一回報。不得依賴對話、Session 記憶、工具完成通知或任一代理自述代替落檔。每輪依序：
-
-1. 正常接手只需 inbox、最新完整快照及其直連的本輪必要來源，FINAL 按上述順序。核對原話、最新更正、授權與本批任務 ID、獨立實例、版本、結果末行 `READY`、實際證據與缺漏。交接完整不代表業務成功。缺檔、截斷、錯版、工具失敗或相反證據先釐清；先核實已發生的寫入、外呼、提交等副作用，不盲目重做。
-2. 每輪新建 `RUN/NNN-state.md` 作為可獨立恢復的完整索引，先寫來源區，再寫進度區，最後單獨一行 `READY`。上一版路徑只供追溯。所有引用用絕對路徑及必要章節／ID；大型明細按 Plan、Unit 或契約另存版本化 Markdown，未變部分直連有效原件，不逐輪複製或摘要前一輪摘要。
-   - 來源區：request、全部追加原話及優先次序、授權／排除、四角色模型、規範、原計畫、原始需求 ID 與契約定位、各基準及版本核對方式。
-   - 進度區：全佇列、相依、各 Unit／Task 狀態與接線責任、已派及未核銷結果、已發生副作用、Review ID、版本指紋、靜態放行依據、AC/R 覆蓋、有效與失效證據索引、Finding 計次與停派、待驗／延後項、終審、提交及歸檔狀態、下一職責及工作。未取得資料明記未知，保留其他 Plan 與未決 ID。
-   - 發路由前核對上輪未決 ID 皆有去向，未核銷結果不可因轉交消失。同批結果只處理一次。快照與路由同號且均完整才生效；缺損才定向回查。無法恢復有效放行時維持 `STATIC_PENDING`。`ASK_USER` 問題放在本輪文件；`FINISH` 指向最終交付索引。
-3. 需要派工時，每列建立獨立 `RUN/NNN-<TASK_ID>-task.md`，給定唯一 `RESULT_PATH`（指定 Evidence 或 `RUN/NNN-<TASK_ID>-result.md`）。內容須讓新 Session 單讀文件即可工作：角色、`KIND`、適用技能及覆寫規則、原始需求與更正的文件引用、授權／排除、基準、版本、範圍、工作指令、必要輸入、輸出契約、目前靜態狀態。實機另附當前整案靜態裁決路徑與版本核對方式。所有角色遵循 [worker.md](worker.md)。平行任務不得共寫同一檔或互看未完成結果。
-4. 最後才在 inbox 指定位置寫同號 `NNN-route.md`，嚴格依 [SKILL.md](SKILL.md) 格式，每輪一個 `ACTION`。每輪填寫可直接顯示的 `CHAT_SUMMARY`，用繁體中文 1–2 句點明計畫／Unit、已核實的結果及下一步。`DISPATCH` 寫明本批各任務重點，補驗、修復、重審或改道時帶出原因；`ASK_USER` 列出可直接回答的必要問題；`FINISH` 摘要實際交付狀態及剩餘缺口。不要只填代碼或路徑，不含敏感資料。詳細理由、`VERDICT`、Brief、白名單與證據留在對應文件。不得以摘要或 `VERDICT` 當 `ACTION`，也不把判斷留給主 Agent。
-
-本編排優先規定**誰做、何時做**；子技能的並行驗收、實作者自檢、先重現問題或遇鎖降級都不能越過整案靜態前置。驗收標準與詳細裁決沿用以下來源：
-
-- 實裝技能：`../execute-plan/SKILL.md`
+所有關卡沿用以下共用規範與模板（按需讀取，不另維護副本）：
 - 分層驗收技能：`../layered-business-review/SKILL.md`
 - 共用驗收方法：`../_shared/business-acceptance.md`
 - 共用審查規格：`../_shared/review-spec.md`
-- 共用審查模板（依職責／階段讀取，不另維護編排副本）：`../layered-business-review/references/templates/` 下的 [brief.md](../layered-business-review/references/templates/brief.md)、[evidence.md](../layered-business-review/references/templates/evidence.md)、[recheck-brief.md](../layered-business-review/references/templates/recheck-brief.md)、[final-report.md](../layered-business-review/references/templates/final-report.md) 及 [verdict.md](../layered-business-review/references/templates/verdict.md)。下文 `templates/` 均指此共用目錄。
+- 共用審查模板：`../layered-business-review/references/templates/` 下的 [brief.md](../layered-business-review/references/templates/brief.md)、[evidence.md](../layered-business-review/references/templates/evidence.md)、[recheck-brief.md](../layered-business-review/references/templates/recheck-brief.md)、[final-report.md](../layered-business-review/references/templates/final-report.md) 及 [verdict.md](../layered-business-review/references/templates/verdict.md)。
 
-## 最高優先級與防中斷紅線
+## 最高優先級紅線與同一問題停派規則
 
-1. **兩階段**：Phase 1 為啟動前唯一一次必要盤點與確認；Phase 2 為無人值守迴圈。已獲足夠授權則略過確認。進入 Phase 2 後，不逐段詢問授權、不要求使用者回覆「繼續」、不以階段性總結結束任務；收到子代理結果即路由下一步，直到所有可執行段落處理完成。使用者停止指令、實際工具限制或安全確認仍優先，不偽造同意或承諾工具不具備的背景執行能力。
-2. **一次明示授權全程有效**：只在已確認的計畫、操作及環境範圍內實作、委派、驗收、修復與本機 commit。委派、提交、DB／schema、服務啟停、測試資料新增／編輯／刪除、AI 外呼、外部資產開啟等各依當次授權；不因選用本技能即擴權。不得真實收款、部署、push、傳送資料或破壞性操作，除非當次明示授權且工具允許。
-3. **唯一決策中心**：模型 1 維護佇列、依賴、授權、版本、分工、修補及驗收狀態。使用者原始需求及最新更正優先。計畫未列但直接阻止需求達成的已確認問題，依範圍內修復授權納入；不因計畫勾完而忽略，也不自行新增產品限制。所有實作者及蒐證者只回傳職責結果，不指揮下一步。
-4. **獨立性**：未參與受審實裝／修復的代理方可提供獨立蒐證或簽核；實作與驗收依角色徹底隔離。模型 1、3、4 不改受審產品，實作與修復由模型 2 執行；階段 2 靜態蒐證由模型 3、實機及工程蒐證由模型 4 執行（必要時模型 1 可加派獨立靜態審查實例）；模型 2 不承擔任何獨立蒐證或簽核。若使用者明示將不同角色指定為同一 provider/model，仍須使用全新獨立實例，不得將作者自己延續的 Session 當獨立 Reviewer。無實際能力則明示缺口，不假裝模型或代理已運行。
-5. **同一問題無進展累計三次即停派該項**：每批收齊後、任何重排或派工前先套用下方「同一問題的計次與停派」，優先於 Step 1、Step 2 及下層技能的重派與不限輪次規則。有實質進展的必要補驗與修復依[補驗與重跑](../_shared/business-acceptance.md#補驗與重跑)續作，不設總輪次上限。沿用充分有效的證據；只有具體必要缺口及可行取證方式才重派。客觀受阻時立即停止該項派工。不因已有 FAIL／NOT READY、時間、Token 或文件數而放棄其他可完成的必要項。
-6. **遇鎖預設無損降級**：個別外部硬鎖、無合法角色／資料、未獲授權操作或未決業務規則，只標記實際受影響項。繼續同段其他合法蒐證與授權修復；不得因個別 BLOCKED 跳過整段。全部可行工作完成後才裁定剩餘 BLOCKED；依賴未完成成果的後段標受阻，繼續無相依段落。使用者明示「原地停等」則依該方針安全交接，不自行等待或假裝能背景續作。
-7. **保留業務與工作樹邊界**：計畫／AC／審查報告不是新增業務授權。未決產品規則維持現況；只修已授權且確認可達的問題，不把待裁決、條件性風險或範圍外發現自動交修。保留既有安全、資料歸屬、使用者及其他工作變更。不為自動流程使用 stash、reset、checkout、force 或全量 stage 覆蓋現有工作。
-8. **報告與提交分離**：依當次報告授權與專案規範使用 Markdown。每段沿用同一 Review ID，正式交付不覆寫。Unit 靜態結果是中間證據，不能提前出具業務 PASS。`VERDICT` 不替代 AC/R、READY、工程或 Git 狀態。**提交單位為整份原始 Plan**；未通過不作部分或 checkpoint commit。禁止單元測試及可能混跑的命令；保留 localhost 測試資料。
+1. **獨立性與證據優先**：不得採信實作者自述、子代理完成通知或前次摘要代替原始證據；只採納未參與該實作／修復之獨立代理產出的有效證據。已正式交付的 Brief、Recheck Brief、Evidence、Final Report 一律不覆寫；補驗或修後以新時間戳檔案記錄取代關係。
+2. **整案靜態前置不可繞過**：`STATIC_PASS` 僅限 `RELEASE` 針對特定 `PLAN_ID`、`REVIEW_ID`、`REVIEWED_VERSION` 簽發。`UNIT` 靜態通過或尚待實機的 `STATIC_PASS` 均為中間狀態，不得提前出具業務 `VERDICT: PASS`。任何產品修改均使原 `STATIC_PASS` 失效，修後必須重驗受影響靜態範圍並由全新 `RELEASE` 重簽。
+3. **保留業務與授權邊界**：使用者原話與最新更正優先；計畫、AC 或審查報告不構成新業務授權。未決產品規則維持現況；只將**已授權且確認有可達斷點**的偏離或本次無依據新增的 `EXTRA` 列入 `FIX_REQUIRED`。條件性風險、待裁決業務規則與範圍外既有問題只記錄不交修。
+4. **遇鎖無損降級與窮盡可行項**：個別外部硬鎖、缺授權或客觀阻礙只標記受影響 AC/R，不得跳過其他仍可合法取證或修復的必要項；非必要歷史樣本與無直接影響的回歸不計入必驗分母或提交阻礙（保留原 ID 與排除理由，不偽造 PASS）。
+5. **同一問題無進展累計三次即停派**：每次 `REVIEW` 或 `FINAL` 核對 `RUN/state.md` 的 Finding 計次表，按「同一 Plan 內根因、受影響行為及爭點相同」歸為同一穩定 Finding ID（換措辭、編號、Session、Unit 或同批雙審重報均不重複計次；後續針對該項修復／補驗後仍呈現同一未解問題才加 1 次）：
+   - **第 1 次**：依原始需求與直接影響裁決；確認屬範圍外立即記錄理由排除，不交修、不等三次。若模型 2 回報超出 `WRITE_SCOPE`，區分任務白名單過窄（屬已授權直接工程連動則擴充白名單）與真正超使用者授權（標受阻）。
+   - **第 2 次**：強制對照審查與實作雙方依據，重核需求與實際可達路徑，寫明具體差異或可行最小修法，**禁止原樣重派**；已可裁決或確認客觀受阻則立即結案。
+   - **第 3 次仍無進展**：立即將該 Finding 標記 `BLOCKED` 並指示主程序停派（不再為它派修、補驗或重審，從後續混合工單移除，保留完整雙方依據、影響與續作條件；必要項未解仍受原有放行、終審與提交門檻約束）。只有出現足以改變原判斷的實質新證據或使用者需求變更時，才記錄差異重開計次。
 
-### 同一問題的計次與停派
+---
 
-由模型 1 在 `NNN-state.md` 逐項索引穩定 Finding ID、別名、各次來源批次與證據、雙方理由、次數、裁決及續作條件。每輪從最新完整快照接續，換實例不重算。
+## 各關卡執行細則與輸出契約
 
-- **辨識與計次**：同一 Plan 內，根因、受影響行為及爭點相同就沿用同一筆。換措辭、編號、模型、Session、Unit 或轉整案審查都不重算；不同受影響行為分開。首次提出算第 1 次，後續針對該項的實作、補驗、修復或重審結果仍呈現同一未解問題才再加一次，無須連續。同批雙審或多人重報只算一次；引用舊證據、重讀結果、其他項目的輪次均不計。
-- **第 1 次**：依原始需求、最新更正及直接影響裁決。任何一輪已確認範圍外就記理由並排除，不交修、不等滿三次。模型 2 指出超出 `WRITE_SCOPE` 時，先區分任務白名單與使用者授權；屬已授權必要連動才調整派工。
-- **第 2 次**：強制對照審查與實作理由，重核需求、授權及實際可達路徑。寫明下一步能釐清的差異或可行修法，禁止原樣重派。已可裁決或確實受阻就立即處理。
-- **第 3 次仍無進展**：立即標該項 `BLOCKED`，停止為它派修、補驗及重審，從後續混合任務中移除該項指令。完整 Diff 仍須覆蓋，再見同一爭點只引用既有裁決。`CHAT_SUMMARY` 說明停派原因與接續工作，不為此發出 `ASK_USER`。僅暫緩依賴該結果的工作，依原有放行條件繼續其他 Task、Unit 及 Plan。
-- **重新計次或重開**：只有實質新證據或需求變更足以改變原判斷時，記下差異及來源，保留舊紀錄，重新裁決；若仍有待解問題從第 1 次計。僅改版號、改過程式但同一斷點仍在、換代理或換說法均不構成進展。
-- **收尾**：保留已確認 FAIL，列出停派項、雙方依據、影響及續作條件。必要項未解仍受原有靜態放行、驗收及提交條件約束；個別停派不直接結束整段。
+每個關卡輸出檔都必須包含單行繁體中文 `CHAT_SUMMARY: <1–2 句供主程序直接向使用者簡報的核實結果與下一步，不含密鑰或純路徑代碼>`，且寫完全部檔案後最後一行必為獨立的 `READY`。
 
-## Phase 1：啟動前唯一一次盤點與確認
+### 1. `GATE_ROLE: BRIEF`（建立統一驗收 Brief）
 
-模型 1 自行讀目標專案規範，唯讀核對計畫清單與順序、Work Unit 依賴、repo／branch／HEAD、既有工作樹／暫存區、文件根、報告／歸檔目錄、既有驗證命令、可用委派工具與模型，以及首批派工所需的資料。UI、角色、服務、資料與可能硬鎖僅依檔案、設定及已知資訊核對；不得連線探測或操作環境。不得依日期猜計畫或指定不存在的模型。
+- 讀取 `request.md`／`input-N.md`、原計畫、當前 `RUN/state.md`、模型 2 已核實結果摘要與 `git diff --stat`（本編排將階段 0 Diff 盤點併入模型 3 `STATIC_REVIEW`，不另派前置盤點）。
+- 載入 `layered-business-review`、共用驗收方法／審查規格與 `templates/brief.md`，建立 `REVIEW_ID = yyyyMMddHHmmss-<slug>`（接續既有審查時沿用同一 `REVIEW_ID`）及正式 `<review-id>-brief.md`。
+- 依[必驗項取捨](../_shared/business-acceptance.md#必驗項取捨)鎖定範圍：純 UI 改動只驗修改處呈現與操作並明示無 R；邏輯或跨層變更只回歸功能邏輯直接影響的既有結果，不沿步驟遞迴擴張。必須同時涵蓋本應允許的成功情境、範圍內拒絕／失敗情境與直接回歸，鎖定入口、角色、狀態、必要終點、證據層級、SUS 與分工。跨 Unit 尚未具備的終點列明延後依賴。
+- 自行核對每一筆 `AC_R_BASIS` 皆具備「需求／AC 來源或直接影響鏈 → 必要完成終點 → 適用證據層級」，不留籠統「完整回歸」。待實機項只列待辦清單，未放行前不開立可執行實機工單。
+- 若為**整案靜審階段**（單一 Unit 計畫，或全部 Unit 已實裝完成），`ASSIGNMENTS` 必須規劃**至少兩路互相獨立的模型 3 實例（A 與 B）平行執行**，加上適用的模型 4 `ENGINEERING_STATIC`：
+  - **模型 3-A**：依原始需求、計畫、全部 Unit、AC/R、完整累積淨 Diff、文件規格同步、直接回歸、SCOPE 與必要性，正向核實有無漏做或多做。
+  - **模型 3-B**：從原始需求獨立沿正常與反向呼叫鏈追到實際 consumer，主動排查旁路、舊流程殘留、額外限制、其他 writer、回讀或輸出否決，再與計畫及 Diff 交叉核對（調查不以變更檔清單為上限）。
+- 在 `RESULT_PATH`（`RUN/NNN-brief-result.md`）輸出：
+  ```text
+  GATE_ROLE: BRIEF
+  PLAN_ID: <原始 Plan ID／路徑>
+  REVIEW_SCOPE: UNIT | PLAN
+  REVIEW_ID: <review-id>
+  REVIEWED_VERSION: <HEAD + 未提交／新增檔範圍內容指紋>
+  BRIEF_PATH: <正式 Brief 絕對路徑>
+  AC_R_COUNTS: <AC 與 R 必驗數>
+  AC_R_BASIS: <精簡對應摘要，詳見 BRIEF_PATH>
+  STATIC_ASSIGNMENTS:
+  - <角色 MODEL_3 / MODEL_4> | <KIND: STATIC_REVIEW / ENGINEERING_STATIC> | <分工範圍如 UNIT_U1 / PLAN_STATIC_A / PLAN_STATIC_B / ENG_STATIC> | <預定 Evidence 絕對路徑>
+  RUNTIME_PENDING_IDS: <待整案 STATIC_PASS 後執行的實機 AC/R ID 或 NONE>
+  CHAT_SUMMARY: <1–2 句繁體中文簡報>
+  READY
+  ```
 
-- 若當次已有必要授權、四組模型指定、遇鎖方針（未另指定可沿用預設無損降級）及派工依據，直接進 Phase 2 派就緒的模型 2 任務；僅暫緩受阻部分。計畫長、多 Unit、可平行或需 G1 都不另派實作前盤點或預審。
-- 缺必要項則用 `ASK_USER` 集中一次詢問缺項：① 佇列及順序／依賴；② 四組實際 provider/model ID（不以模型 2 代替缺席的角色）；③ 委派、實作與修復、報告、驗後本機提交及歸檔、服務啟停、DB／schema、測試資料、瀏覽器、外呼及費用等適用權限；④ 遇鎖方針。沿用啟動時已提供的答案與明示排除，不重問。示例授權稿不是同意；操作受當次明示授權、專案及工具政策共同限制。
-- 模型 1：核對、排程、Brief、分工、反證、裁決、修補白名單及 Final Report。模型 2：`execute-plan` 同件查核、自檢、實作／修補及授權收尾。模型 3：對已核實成果合併驗收前盤點、獨立靜態 Diff、SCOPE 與必要性查核。模型 4：獨立工程檢查及整案放行後的實機驗收；結果回模型 1 裁決。不得把模型 4 的獨立驗證回派模型 2，不擅自替換指定模型。共享瀏覽器／服務有副作用的工作依序執行。
-- 若啟動時已明確不能執行某部分且無需詢問即可保留缺口，標出並繼續其他合法工作；尚未獲委派或修改授權時不得先實作。
-- 在交接狀態文件鎖定佇列及授權。每份 Plan 固定實裝前基準（含既有工作樹差異）、全部 Unit ID 與依賴；每段記目標 repo、段前基準與修復狀態，另記整案最終裁決及提交／歸檔狀態。不另建產品控制系統或額外核准檔。
+### 2. `GATE_ROLE: REVIEW`（接線深查、交叉反證與裁決）
 
-## Phase 2：無人值守自動迴圈
+- 讀取 `RUN/state.md`、原 Brief、歷次及本批全部有效／已取代 Evidence、Recheck Brief、模型 2 結果檔中的提供端／消費端接線記錄、原始需求與計畫契約。不得只看最後一份 Evidence 而遺失既有 PASS、未決 FAIL 或撤回理由。
+- **跨任務接線深查（原 INTEGRATE 核實）**：逐條對照提供端與消費端（含跨前後端 HTTP DTO、欄位名、可空／必填、狀態碼、錯誤碼及儲存後回讀路徑）是否真正接通；局部 Task `COMPLETE` 不等於整合完成。
+- **交叉驗整與反證**：核對 `需求 → AC/R 子情境 → SUS／Finding／邊界項 → Evidence → 裁決`，檢查 Diff 覆蓋、角色／入口／終點有效性、SCOPE（`REQUIRED / PRESERVE / NECESSARY / EXTRA / UNVERIFIED`）、計數去重與互相矛盾。修後重審除看本次修補 Diff，必對照**原始基準至當前最新淨 Diff**與受影響 consumer。有效且未受改動影響的證據沿用。
+- 先套用「同一問題計次與停派規則」更新每筆 Finding 次數與停派狀態，再決定出口：
+  - **無待修授權內問題且無靜態證據缺口**：
+    - 中間 Unit 審查完成：輸出 `GATE_OUTCOME: UNIT_STATIC_PASS`（不得寫業務 `VERDICT: PASS`），供主程序解鎖相依 Unit 或推進後續工作。
+    - 整案全部 Unit 完成且 A＋B 雙路靜審與適用 `ENGINEERING_STATIC` 均已有效覆蓋當前版本並通過、`SCOPE: PASS`：輸出 `GATE_OUTCOME: READY_FOR_RELEASE`，供主程序轉派全新模型 1 `RELEASE`。
+  - **有可合法補足的靜態／工程證據缺口或矛盾**：依 `templates/recheck-brief.md` 產出帶時間戳的正式 `-recheck-brief.md`，輸出 `VERDICT: RECHECK_EVIDENCE`（`GATE_OUTCOME: RECHECK_EVIDENCE`）。
+  - **有已確認且已授權的可達問題或必刪 `EXTRA`**：開立精確 `FIX_ORDER` 與最小 `ALLOWED_FILES_WHITELIST`（每筆含穩定 ID、原始依據、可達斷點、`file:line` 根因、最小修法、須保留行為、必要重驗），輸出 `VERDICT: FIX_REQUIRED`（`GATE_OUTCOME: FIX_REQUIRED`）。
+- 輸出格式寫入 `RESULT_PATH`（`RUN/NNN-verdict.md`）：遵循 [templates/verdict.md](../layered-business-review/references/templates/verdict.md) 全部共通與對應附加欄位（中間靜態通過時首行填 `VERDICT: RECHECK_EVIDENCE` 以外的中間標記 `STATIC_CLEARED`，並在下方明列 `GATE_OUTCOME: UNIT_STATIC_PASS | READY_FOR_RELEASE`），另附 `FINDING_COUNTER_UPDATES`（各 Finding ID 最新次數與是否停派）、`CHAT_SUMMARY` 及末行 `READY`。
 
-每份 Plan 獨立從 `STATIC_PENDING` 開始。依相依關係反覆執行 `PLAN 排程 → 模型 2 實作 → INTEGRATE 核實成果 → 模型 3 按 Unit 合併盤點與獨立靜態審查 → REVIEW 裁決及必要修復與重審`，無相依的 Unit 優先並行推進。相依 Unit 仍須等前置 `UNIT_STATIC_PASS`；同 Unit 內的 Task 只等直接前置成果核實可用，不為每個 Task 增設整段審查。保留未提交成果與明確順序、人工停點及排除項。整案依序走 `雙獨立靜態審查 → REVIEW → RELEASE 核實並簽發 STATIC_PASS → 模型 4 適用實機／工程與回歸 → FINAL 獨立終審 → CLOSE 依授權提交／歸檔`。單一 Unit 可直接合併到整案雙審，不省略任何審查面。
+### 3. `GATE_ROLE: RELEASE`（整案獨立靜態放行）
 
-### 全角色強制前置（每次委派均須明傳）
+- **必須為全新模型 1 實例**。獨立核對：① 原計畫全部 Work Units 已 COMPLETE；② 原始基準至當前 `REVIEWED_VERSION` 的完整累積淨 Diff（排除 `RUN/`、審查報告與另案既有差異）無漏審檔案；③ 模型 3 A＋B 兩路獨立靜審與適用 `ENGINEERING_STATIC` 皆有效覆蓋當前 `REVIEWED_VERSION`；④ 範圍內已確認的必要修復皆已完成獨立重審，無未裁決的必要靜態問題（已達三次無進展停派的必要項若阻礙靜態安全或 `SCOPE`，不得簽 `STATIC_PASS`）；⑤ `SCOPE: PASS`。
+- 全部滿足才簽發 `STATIC_STATUS: STATIC_PASS`；任一條件不符則維持 `STATIC_STATUS: STATIC_PENDING`，指明缺口與應回 `REVIEW`／補查／派修的依據。`STATIC_PASS` 是版本綁定的實機放行憑證，不是業務驗收通過或提交資格。
+- 在 `RESULT_PATH`（`RUN/NNN-release.md`）輸出：
+  ```text
+  GATE_ROLE: RELEASE
+  STATIC_STATUS: STATIC_PASS | STATIC_PENDING
+  PLAN_ID: <原始 Plan ID／路徑>
+  REVIEW_ID: <review-id>
+  REVIEWED_VERSION: <HEAD + 累積淨變更內容指紋>
+  VERSION_CHECK_METHOD: <供模型 4 執行前重核的確切命令／檔案範圍指紋說明>
+  SCOPE: PASS | FAIL | UNVERIFIED
+  STATIC_EVIDENCE_A: <模型 3-A 有效證據絕對路徑>
+  STATIC_EVIDENCE_B: <模型 3-B 有效證據絕對路徑>
+  ENGINEERING_STATIC_EVIDENCE: <模型 4 靜態工程證據絕對路徑或 NONE>
+  RUNTIME_ASSIGNMENTS: <放行後交模型 4 依序執行的實機 AC/R ID、合法入口／角色、預定 Evidence 路徑；無適用實機填 NONE>
+  BLOCKING_GAPS: <維持 STATIC_PENDING 時必填缺口；放行填 NONE>
+  CHAT_SUMMARY: <1–2 句繁體中文簡報>
+  READY
+  ```
 
-- `STATIC_PENDING`：只做授權內的派工查核、實作／修復、對應成果的獨立靜態審查及確認不執行產品的編譯、型別、Lint、Build。模型 2 僅做實作者靜態自檢；對已核實成果的獨立工程檢查交模型 4 的 `ENGINEERING_STATIC`。先核實命令及生命週期腳本；有不明執行副作用則延後。
-- **整案 STATIC_PASS 前禁止所有實機操作**，包括為準備、重現、補驗或自檢而啟停服務、開瀏覽器、呼叫產品 API、操作 DB／測試資料、執行產品 CLI／Worker、裝置實測、業務 AI／第三方外呼及產生成品。即使已授權、部分 Unit 通過、無相依或靜態受阻也不例外。必要實機項列 `RUNTIME_PENDING`，不預判成功，亦不因尚未實測而循環阻擋純靜態裁決。
-- 只有模型 1 可針對**該 Plan、Review ID、受審版本**簽發 `STATIC_PASS`。`REVIEWED_VERSION` 必須能識別 HEAD 及累積淨變更（含未提交與新增檔；用可重核的範圍及內容指紋，排除報告與另案），不可只用分支或 HEAD。派工前及模型 4 執行前核對；版本不符、無法核對或新增未決靜態缺口即停止實機，回報模型 1。不同 Plan 不沿用通過狀態。
-- 實機中需修碼，先結束該批實機工作並保留待驗 ID，**派修前撤銷 STATIC_PASS**；不把修復與實機放在同一批。產品變更後回 `STATIC_PENDING`，先派模型 3 獨立重審修補 Diff、原基準至最新版淨 Diff 及受影響 consumer，再由模型 1 重裁 SCOPE、更新兩路靜態覆蓋並重新簽發 `STATIC_PASS`，才可續驗。未受影響且仍充分的證據沿用。
+### 4. `GATE_ROLE: FINAL`（整案獨立終審）
 
-### Step 1：派工、平行排程與整合（每輪 IMPLEMENT／FIX 都適用）
-
-1. **不強制拆工。** 一個 Unit 或一張修補單若是單一完整工作，適合一位代理完成，就直接指派為一件 Task。從操作入口追到必要終點，讓緊密相依的改動與接線由同一人負責。不為增加平行數而切碎流程，也不把原本獨立的工作綁成一件。若需分工，沿穩定介面界定各件可驗證的結果、提供端、消費端、輸入輸出、錯誤語意及接線責任。跨前後端以 HTTP 契約對接，各端獨立維護。
-2. **明確切分所有權。** 每份任務檔在共用欄位外列以下內容；引用原話、更正、原始計畫及既有盤點的精確章節／符號，不把整份盤點複製給每位實作者。只傳必要前置成果、契約、使用者要求、授權／排除、遇鎖方針及適用環境。
-
-   | 欄位 | 必填內容 |
-   |---|---|
-   | `UNIT_ID`、`OBJECTIVE`、`ACCEPTANCE` | 所屬 Unit、單一變更目的、局部完成條件及對應需求或 Finding ID |
-   | `DEPENDS_ON` | 直接前置 ID 和已核實成果位置，無則明記 |
-   | `READ_SCOPE` | 必要的穩定輸入、介面、直接 consumer 及精確定位 |
-   | `WRITE_SCOPE` | 本 Task 獨占的具體修改／新增／移動路徑，含連帶寫入；`FIX` 限本件修補白名單內 |
-   | `BASELINE` | 批次基準、本人讀寫範圍的可重核版本（含預計新增檔原不存在）、既有差異與排除項 |
-
-3. **能平行就盡量平行。** 每輪從同一 Plan 的所有就緒工作選批，涵蓋同一及不同 Unit。契約穩定、可獨立驗證、寫入不重疊、不改其他工作的讀取輸入且無輸出或資源衝突時，優先用 `PARALLEL` 同批派給不同模型 2 實例。只延後有具體相依、衝突、指定順序或平台限制的工作。例：B、C 等 A 定義介面，D 獨立，先平行派 A+D，核實 A 後平行派 B+C。
-4. **單件直接派，延後才需交代限制。** 在 `NNN-state.md` 記本批 Task 與暫緩項的具體原因。`IMPLEMENT / FIX` 使用 `SINGLE` 時在 `CHAT_SUMMARY` 寫「單派原因：」；只有一件完整工作可直接寫「單派原因：本輪只有一件完整工作」，不必證明無法再拆。若有其他工作，說明其前置、衝突或限制。相同 Unit、模組、模型或「為求安全」本身均不是理由。穩定版本上的獨立靜審與靜態工程檢查互不干擾時優先平行，與寫入及實機分批。整案雙審仍須平行。
-5. **鎖定批次基準再派工。** 每段及寫入批次前核對 repo、branch、HEAD、`git status --short`、既有 staged／unstaged／untracked 及未提交內容。分別保存 Plan、Unit 與 Task 的差異基準，讓同檔前後批改動可歸屬。給每位模型 2 明傳下列 `execute-plan` 編排覆寫：
-
-   > 「本段」僅指本 Task，載入 `execute-plan`，依 `worker.md` 限定讀寫及自檢範圍；同件先做必要查核及適用 G1，再實作並做適用 G2。不另產執行報告、不 commit、不歸檔、不簽核獨立審查。盤點新增／收緊限制、額外競態／防禦及其他業務變更；非明示內容須說明省略影響及必要性依據，未證明必要不實作。將編排回傳契約寫入 `RESULT_PATH`，以 Unit／Task ID 標識本人完成與剩餘部分；不推論其他 Task 或整個 Unit 完成，不貼完整 Diff／Log。
-
-6. **只續作缺口。** 收齊同批後比對實際淨改動與各 `WRITE_SCOPE`、基準、局部完成條件及副作用，核對共用介面和接線。排除使用者、另案及其他 Task 的差異；整案累積 Diff 則涵蓋全部本案 Task 和修補。遇 `PARTIAL`、`BLOCKED`、取消、缺檔或壓縮重讀，先查現有改動與進度，保留有效成果，僅將剩餘工作縮小後用新 ID 重排，不原樣重派。越界或來源不明先釐清，不覆蓋、不回退。由模型 1 彙整 Unit 完成度；可審查的部分成果及未完成必要項仍納入 Step 2，沒有可審成果才記具體阻礙。
-
-**INTEGRATE 接線核對**：逐條對照實際提供端與消費端的欄位、型別、狀態、錯誤及回讀／輸出路徑，在快照記契約 ID、雙端定位與未接通處。尚待後續 Unit 的終點保留依賴及負責 Task；雙端就緒後必須補核。局部 COMPLETE 不足以判定整合成功；需實機確認的結果留待放行後驗證。
-
-### Step 2：分層驗收、補驗及修復迴圈
-
-模型 1 依 `layered-business-review` 階段 0–5 整合。Unit 僅執行靜態部分，整案靜態通過後再收齊各 Unit 與跨段的必要實機證據。
-
-#### 2.1 模型 1：核實成果後建立統一 Brief（階段 1）
-
-- 交原始計畫／需求、最新糾正、本段 Work Units、依賴、Step 1 已核實成果摘要、`git diff --stat`、計畫原基準與本段實裝前基準、當前 HEAD／工作樹、已確認授權／排除及報告目錄。本編排將分層技能的階段 0 Diff 盤點併入模型 3 的 `STATIC_REVIEW`，不另派前置盤點；交件後確有具體證據缺口才定向補查，依 2.3 處理。
-- 模型 1 載入 `layered-business-review` 、共用驗收方法／審查規格，以及共用 `templates/brief.md`。以使用者需求、既有契約、原始計畫及 Diff 影響範圍建立 AC/R → 獨立必要子情境，鎖定入口、角色、狀態、必要終點、證據層級、SUS 與分工。必須包含本應允許的成功情境、範圍內失敗及必要回歸；不得因是中間 Unit 強制驗尚未授權或排定的下一業務階段，需跨 Unit 的終點列延後依賴並於具備時補驗。
-- 同段建立 `review-id = yyyyMMddHHmmss-<slug>`（取本機時間，slug 可辨識計畫／Unit）。保存真正的原始基準，不以修復後 HEAD 取代；從同一 Review ID 管理所有後續證據。整案最終 Brief 必須涵蓋原 Plan 全部 Unit、累積 Diff、跨 Unit 終點及先前有效／未決證據，最後一段可直接以此範圍建立整案 Review；若已有正式段落報告，另用整案 Review ID 引用，不覆寫或重複蒐證。
-- 模型 1 在首次、接續舊審查、補驗、修後及整案彙整時，依[必驗項取捨](../_shared/business-acceptance.md#必驗項取捨)重核範圍。純 UI 只驗修改處的呈現與操作，明示無 R；混改只回歸功能邏輯直接影響的既有結果，不沿驗收步驟遞迴擴張。按獨立必要結果拆分，不按樣本或證據份數計項。完整 Diff、SCOPE 與適用工程驗證仍獨立執行。
-- Brief 及交接文件列 `BRIEF_PATH`、`REVIEW_ID`、`AC_R_COUNTS`、`AC_R_BASIS` 及各職責的 `ASSIGNMENTS`（模型、Evidence 目標路徑、順序與授權界線）。待實機分工只列待辦，未放行不建立可執行的實機任務。
-- **模型 1 自行核對**首次與後續 `AC_R_BASIS` 對應的派工 ID／群組：首次要有 AC 來源與完成點、R 直接影響鏈（無則明示）及適用證據；補驗要有具體缺口、可行方式與取證終點，新增項另附依據。純 SCOPE／工程／格式依對應缺口及補法交接。若只有數量、籠統「完整回歸」或漏列，先補正或裁定受阻；不要求主 Agent 閱讀、解釋或補齊。
-
-#### 2.2a 模型 3：合併驗收前盤點與獨立靜態審查
-
-- 只對模型 1 已核實有實作／修復成果的受審範圍派 `STATIC_REVIEW`；可審查該 Unit 已完成的部分，另一 Unit 交件不能代替該範圍的成果。由未參與該實作／修復的模型 3 同件完成盤點與獨立靜審。完成 2.3 靜態反證、必要修復與獨立重審後，記 `UNIT_STATIC_PASS` 或具體缺口。已通過才續作相依 Unit；受阻時仍推進無相依工作。不派實機、不簽整案通過。
-- **全部 Unit COMPLETE 後**，針對相同原始基準與當前完整累積淨 Diff，用 `PARALLEL` 指派至少兩個全新模型 3 獨立實例。各自產出不同 `-static-a-evidence.md`、`-static-b-evidence.md`，收齊前不改受審版本。若缺一組，補足後才裁決，不能讓單一實例兼任兩組。
-  - A：原始需求、計畫、全部 Unit、BP／AC／R、完整淨 Diff、規格同步、直接回歸、SCOPE 與必要性。核實有無漏做或多做。
-  - B：從原始需求獨立沿正常及反向呼叫鏈追到實際 consumer，先查可能的旁路、舊流程、額外限制、其他 writer、回讀或輸出否決，再與計畫、Diff、既有結論交叉核對。調查不以變更檔案或作者清單為上限，不擴張業務授權。
-- `STATIC_REVIEW / ENGINEERING_STATIC` 路由及任務檔填同一組非 `NONE` 的 `PLAN_ID`、`REVIEW_ID`、`REVIEWED_VERSION`。任務檔指明已核實的實作／修復成果位置、對應受審範圍、基準與版本核對方式，並引用原 Brief、適用 Recheck Brief、相關有效及相反 Evidence、需求、計畫、實際 Diff、授權與 `templates/evidence.md`。靜態組按角色載入分層技能與共用規格；產品唯讀，不提修法、不改 code、不 commit。兩路首次調查互不依賴，後續才由模型 1 比對結果。
-- 靜態組先從原始需求與基準形成預期，再盤點分派範圍的完整實際 Diff，反查缺漏及新增／修改／移除的業務行為，包含權限放寬、限制、防呆、狀態鎖、資料語意、顯示、計算及副作用；分開判定計畫符合度、原始需求授權、既有契約及可達性。依賴、SUS、可達性及反證須追到直接 consumer，不因計畫有寫就補授權。相同根因可合併，但不同受影響操作／角色／狀態／資源逐項保留。
-- 以基準優先、未先採信作者結論的方式查必要性（含競態與重複防禦等 EXTRA）。模型 1 依 2.3 反證、去重、裁決 SCOPE；需補靜態證據或修復則先迴圈。整案修後按影響重派 A／B 中失效的部分，保留未失效證據及取代理由；兩路都需有效涵蓋當前版本。
-
-#### 2.2b 模型 1：整案靜態放行
-
-僅在全部 Unit COMPLETE、逐段及整案雙路靜態審查充分、必要靜態缺口已補齊、範圍內已確認的必要修復均已獨立重審、無待裁決的必要靜態問題且 `SCOPE: PASS` 時，在本輪 `NNN-state.md` 記錄 `STATIC_STATUS: STATIC_PASS`、`PLAN_ID`、`REVIEW_ID`、`REVIEWED_VERSION`、版本核對方式、兩路證據路徑、SCOPE、待實機 ID 及剩餘工程項。路由照錄狀態。否則保持 `STATIC_PENDING`，不得派任何實機工作；靜態客觀受阻時僅推進其他合法非實機工作。
-
-`STATIC_PASS` 是版本限定的中間狀態，不是第五種 `VERDICT`、業務 PASS、READY 或提交資格。實機授權仍以使用者當次指令為準。無適用實機項時記依據，不為湊流程啟動產品。
-
-#### 2.2c 模型 4：獨立工程與放行後的實機驗收
-
-- `ENGINEERING_STATIC` 僅限已核實成果的非產品執行式檢查，可與靜態審查安全平行，不替代模型 3 或正式驗收。需執行產品的工程驗證與業務蒐證均使用 `RUNTIME`；模型 1 核實模型 3 結果並依 2.2b 放行後才可單派，不與模型 3 同批。模型 4 按任務檔核對整案靜態裁決、版本與授權，再依合法入口及角色循序執行；普通角色證據不能用 Admin 替代，UI 先攔截不等於後端已拒絕。
-- 實機組依合法正常入口驗到必要終點；分列 UI／HTTP／背景工作終態／持久化回讀／成品等證據。工程組執行必要命令前核實副作用，安全隔離運行服務使用的輸出；分開環境準備、工具失敗與產品失敗。各職責不得以自己的證據替其他職責宣告通過。
-- 各職責同一 Review ID 下按分工使用獨立 `-evidence.md` 檔，草稿可追加，正式交付後另建帶時間戳的補證檔並記取代關係。不得覆寫已正式交付報告或他人證據。結果檔列 Review ID、Evidence 路徑、負責子情境 P/F/B、邊界確認／待裁決數或不適用、缺口、客觀受阻及格式自檢。未分配的全量稽核標不適用，不能寫零缺陷。模型 1 收齊當批結果後回 2.3，計數不可直接加總。
-
-#### 2.3 模型 1：交叉驗整、反證與路由裁決（階段 3–5）
-
-- 交原 Brief、全部本輪及歷次有效／已取代 Evidence 路徑、Recheck Brief、原始計畫、當前版本與必要修補摘要。不得只傳最後一份 Evidence 而遺失舊 PASS、未決 FAIL 或撤回理由。
-- 模型 1 依現行分層審查與 SCOPE 契約核對 `需求 → AC/R 子情境 → SUS／Finding／邊界項 → Evidence → 裁決`。中間輪聚焦本批、未決與受影響 ID，沿用未失效證據；整案放行全量核對靜態覆蓋，終審全量核對必要成果。檢查分工 Diff 覆蓋、必要入口、角色與狀態、終點、證據層級、計數去重、可達性、授權與互相矛盾。對同根因的每個獨立受影響行為均須有最終裁決、合併對象或有據撤回；缺實機不能自動降級已具可達鏈的靜態契約偏離，也不能以靜態冒充 UI PASS。
-- 有效且充分的 PASS／FAIL 沿用，不因進入補驗或修復自動清空。若改碼、資料、環境或版本影響原證據，明列受影響 ID 並使其失效，重新驗證；未受影響的證據保留。修復後除核對本次修補 Diff，還須對照原始基準至當前最終淨 Diff 與受影響 consumer，確保未遺失初始邊界項或新增迴歸。
-- 先完成不依賴修復且仍可合法取得的必要證據；有已確認且已授權的修復能解除剩餘測試阻礙時，可先交修，但必須保留剩餘驗收佇列並於修後續作。不得因已有 NOT READY 跳過其他可行項。缺格式以原證據補齊，無需盲重跑；補驗與修復前先核對各項計次與停派狀態。
-- 需要正式裁決時，模型 1 依 `templates/verdict.md` 將第一行為 `VERDICT` 的完整契約寫進 `RUN/NNN-verdict.md`，列 UNIT 或 PLAN、獨立 SCOPE 及提交資格，於本輪狀態文件引用。**不將 verdict 交主 Agent 解析**；由模型 1 自己依裁決產生下一輪工作指令。Unit 靜態通過或尚待實機的整案靜態通過只記狀態，不能提前用 `VERDICT: PASS`。缺少必要證據或欄位按缺口補齊，不讓主 Agent 重做審查。
-
-**`VERDICT: RECHECK_EVIDENCE` — 補驗／反證，不改產品**
-
-- 模型 1 依 `templates/recheck-brief.md` 產出有實際路徑的補查指令（跨代理路由所需），或更新本輪未正式交付的補查草稿，列待驗 ID、目的、已充分證據、缺口／矛盾、必要重驗、授權與各職責。需另建時用新時間戳 `-recheck-brief.md`；正式交付後不覆寫。
-- 模型 1 依 2.1 核對後，把 `NEXT_BRIEF_PATH`、`AC_R_BASIS`、有效 Evidence 索引及 `ASSIGNMENTS` 寫進任務文件。按當前靜態狀態重派模型 3 靜態或模型 4 工程／實機，完成後回 2.3。已停派項及充分證據不重跑；不能因上輪已嘗試或沒有新假設直接略過其他仍可驗項。
-
-**`VERDICT: FIX_REQUIRED` — 已確認且已授權的最小修復**
-
-- 模型 1 開立 `FIX_ORDER` 與 `ALLOWED_FILES_WHITELIST`，逐筆具備穩定 Finding／AC/R ID、原始需求／契約依據、實際可達斷點、精確根因、最小正確修法、受影響行為、須保留原契約及必要重驗。範圍內已確認問題（含原授權 Work Unit 的漏做）依當次修復授權交修；計畫授權疑義、需求矛盾、待裁決及範圍外事項，不自行決定新業務規則。允許的直接工程連動需有依據；白名單不是業務授權。
-- 先撤銷該 Plan 的靜態放行，依 Step 1 派修，單件直接派，獨立修復盡量同批平行。每份 `FIX` 任務引用對應修復指令、分配給該件的白名單、基準、原始需求及證據。模型 2 僅採用 `business-flow-review-fix` 的修補部分與 `execute-plan` 的實作邊界及靜態自檢；不實機重現、不 commit、不歸檔、不另生執行報告、不擴白名單或改未決業務。新增範圍內直接工程檔案由模型 1 核實必要性並更新白名單；真正超授權事項留受阻。
-- 修復結果檔列 `FIX_STATUS: COMPLETE | PARTIAL | BLOCKED`、已處理／未處理 ID、實際修改檔、修補 Diff 基準、工程證據、業務變更及缺口。`COMPLETE` 不等於驗收。模型 1 核實影響及剩餘可驗項，建立保留原基準與新修補 Diff 的 Recheck Brief。
-- **先回 2.2a 獨立靜態重審 → 2.3 反證**。Unit 僅續作靜態流程；整案須重新符合 2.2b，才可回 2.2c 實機重驗受影響 AC/R、必要回歸及新增影響。保留未受影響的充分證據。依計次與停派規則處理重複問題；其餘修復用實際根因、失效證據、反證或合法替代方式推進。
-
-**`VERDICT: PASS` — 本段全部必要驗收通過**
-
-- `SCOPE: PASS` 且全部本段必要 AC/R 已獲充分有效證據、適用獨立驗收已完成、沒有須修復的授權範圍內問題或未決必要條件；尚不屬本段的跨 Unit 依賴另列，不能把此段 PASS 說成整份計畫最終 READY。
-- 模型 1 依 `templates/final-report.md` 產出唯一有效 `-final-report.md`，整合實裝狀態、AC/R 矩陣、Findings、邊界清單、工程證據、覆蓋缺口、資料狀態、證據索引與撤回／取代關係。在裁決檔列 `FINAL_REPORT_PATH`、`READINESS`、統計及提交資格；UNIT 不進提交；僅 PLAN PASS 且整案提交資格成立才進 Step 3。即使沒有缺陷也必須產出 Final Report。
-
-**`VERDICT: BLOCKED` — 可行工作已完成，剩餘客觀受阻**
-
-- 只在同段其他可行驗收及已授權修復已處理、剩餘必要項因三次無進展停派、客觀障礙或未獲授權的必要產品決策而受阻時回傳。個別 BLOCKED 不得觸發整段提前收尾；若仍有可行必要補驗／修復，應回傳相應路由。
-- 模型 1 同樣產出唯一有效 Final Report，保留已確認 FAIL、未驗證、條件性風險、未決授權及實際續作條件；區分 `NOT READY`／`UNVERIFIED` 與工程實裝狀態，不把 BLOCKED 改寫成通過。回傳受影響依賴、未完成／未驗證項及不可提交原因，保留未提交成果。
-- 預設無損降級則繼續無相依 Unit 或整案收尾裁決；PLAN BLOCKED 跳過提交，進 Step 4 處理授權內歸檔與下一份計畫；使用者明示原地停等或工具真正阻斷時，保留當前狀態及未完成佇列，不冒稱已完成。
-
-### Step 3：整份 Plan 驗後提交與歸檔前置（模型 2，已授權時）
-
-- 模型 1 判定提交資格前，逐項確認阻礙對應的必要成果、直接影響、SCOPE 或工程要求。非必要歷史樣本、無直接影響的回歸及其他觀察不計必驗分母，不列 BLOCKED 或提交缺口；舊清單有此類項目時保留原 ID、觀測及排除理由，不改判為 PASS。
-- 僅在使用者當次明確要求依 `commit` 技能本機提交、模型 1 已針對整份 Plan 記錄有效 `STATIC_PASS`、`VERDICT: PASS`、`SCOPE: PASS`、`COMMIT_ELIGIBILITY: ELIGIBLE`、全部 Work Units COMPLETE、全部適用必要業務／靜態／實機／工程／回歸驗收充分通過，且有對應當前完整累積 Diff 的整案 Final Report 時，才可發單獨 `COMMIT` 文件。未到整案終點、必要 FAIL／BLOCKED／UNVERIFIED 或報告缺失皆不得 commit；保留工作樹及缺口。不得讓實作者以自檢替代終端裁決。
-- 先核對當前 HEAD、工作樹及最終審查版本一致；核對有無新的未驗證產品改動。若審查後產品變更使證據失效，返回 Step 2 補驗，不自行宣告等價。必要歸檔移動按 Step 4 條件判斷；若計畫可歸檔且本次 commit 涵蓋文件，先由模型 2 執行該文件移動，再納入同次提交。
-- 只有整份 Plan 的累積成果可提交；禁止 Unit PASS 後逐段 commit、修復途中 commit、BLOCKED 或未驗證的部分／checkpoint commit。不能安全分離整份計畫差異時保留工作樹並記錄原因；不得提交不屬本 Plan 的內容。
-- 委派模型 2 載入 `commit` 技能，交整份 Plan 核實累積改動、原有及另案 staged／unstaged 排除、Final Report 路徑、實際驗收與實作狀態及適用歸檔路徑。逐項核對 staged Diff 只含本 Plan 已驗收的產品程式碼、已授權對應計畫／必要文件。既有 staging 不得被偷帶或清除；同檔混合差異不能可靠分離時標提交受阻，不採 `git add -A`、強制清理、reset、stash 或改寫歷史。
-- **排除 RUN 全部內容與本輪審查交接／報告檔**：任務、結果、路由、狀態、裁決、Brief、Evidence、Final Report 等均不得 stage 或 commit；依實際路徑與 Review ID 核對，不以檔名模式當唯一判準。不擅自改 `.gitignore`。保留報告。
-- 不建空 commit，不 push；回傳 `COMMIT_STATUS: COMMITTED | NO_CHANGES | NOT_AUTHORIZED | BLOCKED`、SHA（如有）、commit message、未提交／排除項及歸檔實際狀態。若提交本身受阻，記錄並按依賴繼續，不冒稱 SHA 或全部提交。
-
-### Step 4：歸檔及下一份 Plan 路由
-
-- 整份 Plan 全部工程 Work Units 完成才依專案指定已執行目錄歸檔。不得因走到最後一段就視為前段已完成。
-- 歸檔標準依 `execute-plan` 與專案治理。歸檔不等於 Runtime／G3／READY；若專案無驗收前置要求且工程已完整實裝，客觀驗收缺口不自動阻止歸檔，但 Final Report 與總結須明列。未完整實裝不歸檔；目標不明、路徑衝突或不符治理則保留原處，記原因。
-- 若 Step 3 已完成歸檔，不重做。若未 commit 而仍符合已授權的文件歸檔條件，由模型 2 完成並回報實際位置；歸檔不得繞過 Step 3 的整案提交門檻，未提交的文件不得偷偷夾帶到下一份 Plan。歸檔路徑改變時保留 Final Report 來源的原路徑與實際新路徑映射（報告不覆寫）。
-- 模型 1 核對 Git 狀態、提交／歸檔結果檔與剩餘依賴。同 Plan 中間 Unit 未提交是正常狀態，保留其可用成果與基準，不以未 commit 視為依賴未完成。不同 Plan 的未提交差異不自動納入下一份；若依賴受阻成果、殘留改動無法安全分離或會影響驗收可靠性，標受影響部分 BLOCKED；其他可安全執行的 Plan 從 `STATIC_PENDING` 開始。
-- 整案最終 Step 2 必須納入全部 Unit 與先前延後／未決 ID，核對整份計畫的必要終點及累積 Diff；充分且未失效的既有證據可沿用。先前段落 PASS 不替代整案驗收；最終報告記跨段來源與累積裁決，若仍有依賴缺口照實保留，不提交。
-
-## 收尾交付
-
-只在佇列所有可行段落已處理、確無可執行項、使用者要求停止或實際工具阻斷時收尾。未完成項不得消失或偽造 PASS。由模型 1 將以下交付索引寫入最後一份狀態文件，連到適用的唯一正式 Final Report 及提交／歸檔結果檔；`FINISH` 的 `DOCUMENT_PATH` 指向該索引，`CHAT_SUMMARY` 依索引簡述實裝、驗收、適用的提交／歸檔狀態及未完成原因。不覆寫已正式交付報告、不另生重複總結報告。
-
-| 段落／計畫 | 實裝狀態 | AC/R P/F/B／READY／SCOPE | Review ID／Final Report | Commit 狀態／SHA | 計畫實際位置 | 降級／BLOCKED／剩餘依賴 |
-| --- | --- | --- | --- | --- | --- | --- |
-
-分開回報各段驗收、整份計畫必要終點及提交資格；中間 Unit 不列獨立 Commit SHA；列未完成 Unit、已確認未修缺陷、待裁決／未驗證、實際受阻原因及續作條件、保留測試資料與未提交工作。不以提交、歸檔或 Build 成功宣告整案已驗收；不把分工、補驗輪次與跨段重複 AC 直接相加。
+- **必須為全新模型 1 實例**，嚴格遵守以下**終審閱讀順序**（防止被前人摘要帶偏）：
+  1. 先讀 `request.md` 與全部 `input-N.md` 的使用者原話、最新更正與明示授權／排除；
+  2. 對照原計畫與專案既有契約，自行列出應成功的操作、應保留的行為（`PRESERVE`）與必要驗收終點；
+  3. 核對原始基準至當前版本的**完整累積淨 Diff**、新增檔、跨 Unit 接線與實際 consumer；
+  4. 查閱模型 3（A／B）與模型 4（靜態工程＋實機）的**原始 Evidence**（確認普通角色未用 Admin 代驗、UI 攔截未冒充後端拒絕、持久化有重讀證據而非只看 build 或 toast）；
+  5. 最後才對照歷次 `verdict.md`、未決項、三次停派紀錄與排除理由，逐項判定有無漏做、多做、版本漂移或無效證據。
+- 若發現仍可合法補足的必要證據缺口或授權內必修缺陷（且未達三次無進展停派），依 [templates/verdict.md](../layered-business-review/references/templates/verdict.md) 輸出 `VERDICT: RECHECK_EVIDENCE` 或 `VERDICT: FIX_REQUIRED`（附 `recheck-brief.md` 或 `FIX_ORDER`／`ALLOWED_FILES_WHITELIST`、`CHAT_SUMMARY`、末行 `READY`），不提前產出 Final Report。
+- 若所有可行驗收與授權內修復均已完成：
+  - 依 [templates/final-report.md](../layered-business-review/references/templates/final-report.md) 產出唯一正式 `<review-id>-final-report.md`（即使零缺陷也必產出），完整納入實裝狀態、AC/R 矩陣、各獨立受影響行為、Findings 與三次停派雙方依據、實作者與審查邊界清單、工程與資料狀態、證據索引與取代關係。
+  - 在 `RESULT_PATH`（終端 `RUN/NNN-verdict.md`）第一行起嚴格依 [templates/verdict.md](../layered-business-review/references/templates/verdict.md) 輸出 `VERDICT: PASS` 或 `VERDICT: BLOCKED` 及終端附加欄位（`DEPENDENCY_IMPACT`、`COMMIT_ELIGIBILITY`、`COMMIT_SCOPE`、`ARCHIVE_ELIGIBILITY`、`UNRESOLVED`）：
+    - **`COMMIT_ELIGIBILITY: ELIGIBLE` 唯一成立條件**：`REVIEW_SCOPE: PLAN`、有效 `STATIC_PASS` 與當前 `REVIEWED_VERSION` 一致、`VERDICT: PASS`、`SCOPE: PASS`、全部 Work Units COMPLETE、全部適用必要業務／靜態／實機／工程／回歸驗收充分通過，且 `FINAL_REPORT_PATH` 已寫入對應當前完整累積 Diff。任一必要項 `FAIL / BLOCKED / UNVERIFIED` 一律填 `NOT_ELIGIBLE`。`COMMIT_SCOPE` 明確列出屬於本 Plan 應提交的產品與授權文件路徑，並明示排除 `RUN/`、全部審查報告及非本案既有變更。
+    - **`ARCHIVE_ELIGIBILITY`**：依專案治理與 `execute-plan` 核實整份 Plan 工程與必要驗收是否符合移至已執行目錄的條件，明記 `ELIGIBLE` 或 `NOT_ELIGIBLE` 與原因。
+  - 檔案末尾附上 `CHAT_SUMMARY: <實際成果、驗收結果、提交／歸檔資格及剩餘受阻簡報>` 與單獨一行 `READY`。
