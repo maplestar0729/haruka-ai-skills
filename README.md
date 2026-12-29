@@ -66,8 +66,13 @@ git clone https://github.com/maplestar0729/haruka-ai-skills.git
 | [project-scaffold](project-scaffold/SKILL.md) | 從指定範本建立新專案骨架 |
 | [web-monolith-spec](web-monolith-spec/SKILL.md) | Vue 3、NestJS、Firebase、MySQL／Prisma 模組化單體規格 |
 | [docs-governance](docs-governance/SKILL.md) | 文件、規格及 AI 上下文治理 |
+| [reflect](reflect/SKILL.md) | 手動回顧本次 Session 的糾正、漏驗與重工，提出改善建議 |
+| [verification-setup](verification-setup/SKILL.md) | 手動建立或更新專案驗收流程與可重用腳本 |
 
 ## 使用範例
+
+- `/reflect` 找出這次反覆修復的原因，只建議能避免重工的改動。
+- `/verification-setup` 更新訂單查詢的驗收流程，沿用現有登入腳本。驗收時將產出的路徑與情境 ID 交給 `business-flow-deep-review`。
 
 **規劃（不實作）**
 
